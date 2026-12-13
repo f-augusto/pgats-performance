@@ -2,6 +2,24 @@
 
 API REST local para aulas de testes de performance com k6 e JMeter. A aplicação usa Node.js, Express e armazenamento exclusivamente em memória; não depende de banco de dados nem de serviços externos. Os dados iniciais são criados novamente a cada inicialização.
 
+## Índice
+
+**API de e-commerce**
+
+- [Requisitos e instalação](#requisitos-e-instalação)
+- [Usuário de demonstração e autenticação](#usuário-de-demonstração-e-autenticação)
+- [Endpoints](#endpoints)
+- [Exemplos](#exemplos)
+- [Swagger / OpenAPI](#swagger--openapi)
+- [Testes automatizados](#testes-automatizados)
+
+**Testes de performance com k6**
+
+- [Testes de performance (k6)](#testes-de-performance-k6)
+  - [Como executar](#como-executar)
+  - [Onde cada conceito foi aplicado](#onde-cada-conceito-foi-aplicado)
+  - [Bônus: endpoints fora do SLO](#bônus-endpoints-fora-do-slo)
+
 ## Requisitos e instalação
 
 - Node.js 18 ou superior e npm.
@@ -88,7 +106,11 @@ tests/performance/
 │       ├── login.js                  → request de login modularizada
 │       └── register.js               → request de cadastro modularizada
 ├── fixtures/filtros-produtos.json    → massa de dados lida via SharedArray
-└── relatorios/                       → web dashboards exportados (HTML)
+├── relatorios/                       → web dashboards exportados (HTML)
+└── bonus/
+    ├── slo-endpoints.js              → teste de modelo aberto para encontrar endpoints fora do SLO
+    ├── EVIDENCIAS.md                 → documento com as evidências do bônus
+    └── evidencias/                   → dashboards e prints das execuções de cada endpoint
 ```
 
 ### Como executar
@@ -127,3 +149,15 @@ Relatórios de uma execução de cada teste: [modelo-fechado.html](tests/perform
 | Modelo fechado | `modelo-fechado.js`, `options.stages` | Carga definida pela quantidade de usuários virtuais (stages). |
 | Modelo aberto | `modelo-aberto.js`, `options.scenarios` (cenário `taxa_constante`) | Cenário `constant-arrival-rate` mantendo 20 requisições por segundo por 30s, com `preAllocatedVUs` e `maxVUs`; sem think time. |
 | Modularização | `helpers/requests/login.js`, `helpers/requests/register.js` e `helpers/config.js`, importados no início dos scripts | As funções `realizarLogin(email, senha)` e `cadastrarUsuario(nome, email, senha)` ficam em módulos separados, exportadas com `export default` e importadas sem chaves. A constante `BASE_URL` fica em `config.js`, com export nomeado, e é importada com chaves (`import { BASE_URL }`) nos scripts e nos helpers. |
+
+### Bônus: endpoints fora do SLO
+
+O script [`bonus/slo-endpoints.js`](tests/performance/bonus/slo-endpoints.js) aplica carga de modelo aberto (`ramping-arrival-rate`, de 10 até 80 req/s) em um endpoint por execução, escolhido pela variável de ambiente `ENDPOINT`. Os thresholds são o próprio SLO (média de até 400 ms e até 1% de erros).
+
+| Endpoint | Duração média | Taxa de erros |
+|---|---:|---:|
+| `GET /products` | **597,70 ms** | 0,00% |
+| `GET /search/products` | **1,23 s** | 0,00% |
+| `GET /orders` | 55,04 ms | **24,10%** |
+
+As evidências completas (requests, carga aplicada, prints das execuções, dashboards) estão em [`EVIDENCIAS.md`](tests/performance/bonus/EVIDENCIAS.md).

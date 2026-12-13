@@ -72,4 +72,58 @@ Abra [http://localhost:3000/api-docs](http://localhost:3000/api-docs). A especif
 npm test
 ```
 
-Os testes usam Jest e Supertest e executam localmente sem serviços externos.
+Os testes usam Jest e Supertest e executam localmente sem serviços externos. Eles ficam em `tests/api`.
+
+## Testes de performance (k6)
+
+Os testes de carga ficam em `tests/performance`:
+
+```
+tests/performance/
+├── modelo-fechado.js                 → carga baseada em usuários virtuais (stages)
+├── modelo-aberto.js                  → carga baseada em throughput (constant-arrival-rate)
+├── helpers/
+│   ├── config.js                     → BASE_URL centralizada
+│   └── requests/
+│       ├── login.js                  → request de login modularizada
+│       └── register.js               → request de cadastro modularizada
+├── fixtures/filtros-produtos.json    → massa de dados lida via SharedArray
+└── relatorios/                       → web dashboards exportados (HTML)
+```
+
+### Como executar
+
+Com a API rodando (`npm start`), informe o usuário e a senha usados no login por variáveis de ambiente (`EMAIL` e `SENHA`):
+
+```bash
+k6 run -e EMAIL=admin@ecommerce.local -e SENHA=123456 tests/performance/modelo-fechado.js
+k6 run -e EMAIL=admin@ecommerce.local -e SENHA=123456 tests/performance/modelo-aberto.js
+```
+
+Para apontar para outra URL, acrescente `-e BASE_URL=http://outro-host:3000`.
+
+Para gerar o web dashboard (PowerShell):
+
+```powershell
+$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_PERIOD="2s"; $env:K6_WEB_DASHBOARD_EXPORT="tests/performance/relatorios/modelo-fechado.html"; k6 run -e EMAIL=admin@ecommerce.local -e SENHA=123456 tests/performance/modelo-fechado.js
+```
+
+Relatórios de uma execução de cada teste: [modelo-fechado.html](tests/performance/relatorios/modelo-fechado.html) e [modelo-aberto.html](tests/performance/relatorios/modelo-aberto.html).
+
+### Onde cada conceito foi aplicado
+
+| Conceito | Onde | Explicação |
+|---|---|---|
+| Ramp-up e ramp-down (stages) | `modelo-fechado.js`, `options.stages` | Sobe de 0 a 10 VUs em 10s, mantém 10 VUs por 30s e desce para 0 em 10s. |
+| Think time (sleep) | `modelo-fechado.js`, função default, após cada request | `sleep(1)` após o cadastro, a listagem de produtos e a consulta do usuário, simulando o tempo de pensamento do usuário. |
+| Checks | `modelo-fechado.js` e `modelo-aberto.js`, função default, após cada request | Validam o status code de cada request (201 no cadastro, 200 nas consultas). |
+| Thresholds | `modelo-fechado.js` e `modelo-aberto.js`, `options.thresholds` | Média de `http_req_duration` abaixo de 400ms e `http_req_failed` abaixo de 1% (SLO da API). |
+| Geração dinâmica de dados únicos | `modelo-fechado.js`, função default, constante `emailUnico` usada no cadastro | O e-mail do `POST /auth/register` combina `exec.vu.idInTest`, `exec.vu.iterationInInstance` e `Date.now()`, então nunca se repete, nem entre execuções. |
+| Reaproveitamento de dados de outra request | `modelo-fechado.js` e `modelo-aberto.js`, função `setup()` e headers do `GET /users/me` | O token extraído da resposta do login (`resLogin.json('token')`) é enviado no header `Authorization: Bearer` do `GET /users/me`. |
+| Variáveis de ambiente | Início de `modelo-fechado.js` e `modelo-aberto.js` (`EMAIL` e `SENHA`); `helpers/config.js` (`BASE_URL`) | `__ENV.EMAIL` e `__ENV.SENHA` trazem o usuário e a senha do login, que não ficam no código e são passados no comando de execução (`-e`). `__ENV.BASE_URL` define a URL da API em um único lugar; se não for informada, usa `http://localhost:3000`. |
+| Massa de dados externa com SharedArray | `modelo-fechado.js`, constante `filtros` (início do arquivo) e listagem de produtos na função default | O `SharedArray` lê `fixtures/filtros-produtos.json`; a cada iteração um filtro aleatório (categoria e faixa de preço) é usado no `GET /products`. |
+| Função setup | `modelo-fechado.js` e `modelo-aberto.js`, função `setup()` | Faz o login uma única vez antes do teste, com o usuário e a senha das variáveis de ambiente, e retorna o token, recebido pela função default no parâmetro `data`. |
+| Métrica customizada | `modelo-fechado.js`, constante `postRegisterDuration` (início do arquivo) e cadastro na função default | Trend `post_register_duration`, alimentada com `res.timings.duration` do cadastro, mostra a duração só desse endpoint. |
+| Modelo fechado | `modelo-fechado.js`, `options.stages` | Carga definida pela quantidade de usuários virtuais (stages). |
+| Modelo aberto | `modelo-aberto.js`, `options.scenarios` (cenário `taxa_constante`) | Cenário `constant-arrival-rate` mantendo 20 requisições por segundo por 30s, com `preAllocatedVUs` e `maxVUs`; sem think time. |
+| Modularização | `helpers/requests/login.js`, `helpers/requests/register.js` e `helpers/config.js`, importados no início dos scripts | As funções `realizarLogin(email, senha)` e `cadastrarUsuario(nome, email, senha)` ficam em módulos separados, exportadas com `export default` e importadas sem chaves. A constante `BASE_URL` fica em `config.js`, com export nomeado, e é importada com chaves (`import { BASE_URL }`) nos scripts e nos helpers. |

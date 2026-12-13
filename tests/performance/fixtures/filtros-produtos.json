@@ -1,0 +1,12 @@
+[
+  { "category": "Electronics", "minPrice": 50, "maxPrice": 1000 },
+  { "category": "Computers", "minPrice": 500, "maxPrice": 5000 },
+  { "category": "Smartphones", "minPrice": 100, "maxPrice": 3000 },
+  { "category": "Gaming", "minPrice": 200, "maxPrice": 4000 },
+  { "category": "Books", "minPrice": 50, "maxPrice": 500 },
+  { "category": "Home", "minPrice": 100, "maxPrice": 2000 },
+  { "category": "Sports", "minPrice": 50, "maxPrice": 1500 },
+  { "category": "Audio", "minPrice": 100, "maxPrice": 2500 },
+  { "category": "Kitchen", "minPrice": 50, "maxPrice": 1200 },
+  { "category": "Fashion", "minPrice": 50, "maxPrice": 800 }
+]
